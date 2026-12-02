@@ -1,88 +1,76 @@
+const storageKey = 's10-and-a7';
 const form = document.querySelector('#entry-form');
 const tableRows = document.querySelector('#table-rows');
 
-const storageKey = 's10-contact-submissions';
+function loadSubmissions() {
+    return JSON.parse(localStorage.getItem(storageKey) ?? '[]');
+}
 
-// FORM CODE
 if (form) {
+    const formStatus = document.querySelector('#form-status');
 
-    form.addEventListener('submit', function (event) {
+    form.addEventListener('input', () => {
+        formStatus.textContent = '';
+    });
+
+    form.addEventListener('submit', (event) => {
         event.preventDefault();
 
-        const formData = new FormData(form);
-        const rowData = {};
+        const submission = Object.fromEntries(new FormData(form));
+        submission.submittedAt = new Date().toISOString();
 
-        for (const [key, value] of formData.entries()) {
-            rowData[key] = value;
+        try {
+            const submissions = loadSubmissions();
+            submissions.push(submission);
+            localStorage.setItem(storageKey, JSON.stringify(submissions));
+        } catch {
+            formStatus.textContent = '';
+            const strong = document.createElement('strong');
+            strong.textContent = 'Your message could not be saved in this browser!';
+            formStatus.appendChild(strong);
+            return;
         }
 
-        // Generate UTC timestamp
-        rowData.submittedAt = new Date().toISOString();
-
-        // Get existing submissions
-        const savedRows = JSON.parse(
-            localStorage.getItem(storageKey) || '[]'
-        );
-
-        // Save new submission
-        savedRows.push(rowData);
-
-        localStorage.setItem(storageKey, JSON.stringify(savedRows));
-
-        // Reset form
         form.reset();
-
-        // Show thank you message
-        document.querySelector('#form-status').textContent =
-            'Thank you for your message!';
-
-        form.querySelector('input[name="name"]').focus();
+        formStatus.textContent = '';
+        const strong = document.createElement('strong');
+        strong.textContent = 'Thank you for your message!';
+        formStatus.appendChild(strong);
     });
 }
 
-
-// TABLE CODE
 if (tableRows) {
-
-    // Load saved submissions
-    const savedRows = JSON.parse(
-        localStorage.getItem(storageKey) || '[]'
-    );
-
-    savedRows.forEach(data => addRow(data));
-
-    // Clear Table button
+    const columns = tableRows.closest('table').querySelectorAll('thead th[data-field]');
     const clearButton = document.querySelector('#clear-table');
+    const tableStatus = document.querySelector('#table-status');
 
-    if (clearButton) {
-        clearButton.addEventListener('click', () => {
+    try {
+        const submissions = loadSubmissions();
 
+        for (const submission of submissions) {
+            const row = tableRows.insertRow();
+
+            for (const column of columns) {
+                row.insertCell().textContent = submission[column.dataset.field] ?? '';
+            }
+        }
+
+        if (submissions.length === 0) {
+            tableStatus.textContent = 'No submissions yet.';
+        }
+    } catch {
+        tableStatus.textContent = 'The saved submissions could not be loaded.';
+    }
+
+    clearButton.addEventListener('click', () => {
+        try {
             localStorage.removeItem(storageKey);
+        } catch {
+            tableStatus.textContent = 'The saved submissions could not be cleared.';
+            return;
+        }
 
-            tableRows.innerHTML = '';
-        });
-    }
-}
-
-
-// Add data to table
-function addRow(data) {
-
-    const row = document.createElement('tr');
-
-    const columns = tableRows.closest('table')
-        .querySelectorAll('thead th[data-field]');
-
-    for (const column of columns) {
-
-        const fieldName = column.dataset.field;
-
-        const cell = document.createElement('td');
-
-        cell.textContent = data[fieldName] || '';
-
-        row.appendChild(cell);
-    }
-
-    tableRows.appendChild(row);
+        tableRows.replaceChildren();
+        tableStatus.textContent = 'All submissions cleared.';
+    });
 }
